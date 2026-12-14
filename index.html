@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>J.A.R.V.I.S</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Anek+Bangla&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#03110a;--panel:#072015;--g:#2dff8a;--dim:#8fd9ae;--line:#155c38;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg) linear-gradient(rgba(45,255,138,.05) 1px,transparent 1px) 0 0/100% 4px;color:var(--g);font:15px/1.5 "JetBrains Mono","Anek Bangla",monospace;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+header{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+h1{font-size:20px;letter-spacing:.35em;margin:0;flex:1;text-shadow:0 0 12px var(--g)}
+button,input{font:inherit;color:var(--g);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 12px}
+:focus-visible{outline:2px solid var(--g)}
+#mic{align-self:center;flex:none;width:132px;height:132px;margin:16px 0 4px;border-radius:50%;border:2px dashed var(--g);background:radial-gradient(circle,#0f5c36 0 30%,var(--panel) 31% 58%,var(--g) 59% 61%,transparent 62%);color:#eafff3;font-weight:700;box-shadow:0 0 24px rgba(45,255,138,.35)}
+#mic.on{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 48px var(--g)}}
+@media (prefers-reduced-motion:reduce){#mic.on{animation:none;box-shadow:0 0 48px var(--g)}}
+#status{text-align:center;color:var(--dim);min-height:24px;margin:4px 0 8px}
+#log{flex:1;min-height:0;overflow-y:auto;border:1px solid var(--line);border-radius:4px;background:var(--panel);padding:10px}
+.m{margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.m::before{content:"jarvis $ ";font-weight:700}
+.me{color:var(--dim)}
+.me::before{content:"you > "}
+.m a{display:block;color:#eafff3}
+#hf{margin-top:10px}
+#hf[aria-pressed=true]{background:var(--g);color:var(--bg);font-weight:700}
+form{display:flex;gap:8px;margin:10px 0}
+#text{flex:1;min-width:0}
+dialog{width:min(92vw,420px);background:var(--bg);color:var(--g);border:1px solid var(--g);border-radius:4px}
+dialog input{width:100%;margin:4px 0 12px}
+#hud{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+#hud div{border:1px solid var(--line);border-top:2px solid var(--g);background:var(--panel);padding:4px;text-align:center;font-size:11px;color:var(--dim)}
+#hud b{display:block;font-size:13px;color:var(--g)}
+.core{position:relative;align-self:center;flex:none;width:168px;height:168px;margin:10px 0 0;display:grid;place-items:center}
+.core i{position:absolute;inset:0;border-radius:50%;border:2px solid transparent;border-top-color:var(--g);border-bottom-color:var(--line);animation:spin 9s linear infinite}
+.core i+i{inset:10px;border-width:1px;border-left-color:var(--g);border-right-color:var(--g);border-top-color:transparent;animation-duration:5s;animation-direction:reverse}
+.core #mic{margin:0}
+[data-state=listening] .core i{animation-duration:2.5s}
+[data-state=thinking] .core i{animation-duration:.8s}
+@keyframes spin{to{transform:rotate(360deg)}}
+#wave{display:flex;flex:none;justify-content:center;align-items:center;gap:4px;height:26px}
+#wave span{width:4px;height:4px;background:var(--g)}
+[data-state=listening] #wave span,[data-state=speaking] #wave span{animation:wave .7s ease-in-out infinite alternate}
+@keyframes wave{to{height:24px}}
+#chips{display:flex;flex:none;gap:6px;overflow-x:auto;margin-top:8px}
+#chips button{white-space:nowrap;font-size:13px}
+@media (max-height:700px){.core{width:136px;height:136px}.core #mic{width:104px;height:104px}}
+@media (prefers-reduced-motion:reduce){.core i,#wave span{animation:none!important}}
+.core i{pointer-events:none}
+</style>
+</head>
+<body>
+<header><h1>JARVIS</h1><button id="lang">EN</button><button id="gear">Config</button></header>
+<div id="hud"><div>TIME<b id="clock">--:--</b></div><div>POWER<b id="batt">N/A</b></div><div>NETWORK<b id="net">--</b></div><div>STATE<b id="state">IDLE</b></div></div>
+<div id="status">System ready. Tap the core to speak.</div>
+<div class="core"><i></i><i></i><button id="mic">SPEAK</button></div>
+<div id="wave" aria-hidden="true"></div>
+<div id="log" aria-live="polite"></div>
+<div id="chips">
+<button data-cmd="Give me a short plan for a productive day">Daily plan</button>
+<button data-cmd="Tell me a short joke">Joke</button>
+<button data-cmd="Open lo-fi music on YouTube">Music</button>
+<button data-cmd="Teach me one useful English phrase">Learn</button>
+<button id="clear">Clear</button>
+</div>
+<button id="hf" aria-pressed="false" style="align-self:center;margin-top:12px">Hands-free: OFF</button>
+<form id="form"><input id="text" placeholder="type a command…" aria-label="Command"><button>Run</button></form>
+<dialog id="dlg">
+  <label>Gemini API key<input id="gk" type="password"></label>
+  <label>Cartesia API key<input id="ck" type="password"></label>
+  <button id="save">Save</button>
+</dialog>
+<script>
+const $ = id => document.getElementById(id);
+const VOICE = "59ba7dee-8f9a-432f-a6c0-ffb33666b654";
+const MODELS = ["gemini-flash-latest", "gemini-3.5-flash-lite"];
+let bn = false;
+try { bn = localStorage.getItem("lang") === "bn"; } catch {}
+const keys = {gk: "", ck: ""};
+for (const k in keys) { try { keys[k] = localStorage.getItem(k) || ""; } catch {} }
+// one-time setup link: #gk=...&ck=... saves keys on this phone, then clears the address bar
+const setup = new URLSearchParams(location.hash.slice(1));
+for (const k in keys) if (setup.get(k)) { keys[k] = setup.get(k); try { localStorage.setItem(k, keys[k]); } catch {} }
+if (setup.has("gk") || setup.has("ck")) window.history.replaceState(null, "", location.pathname + location.search);
+addEventListener("hashchange", () => location.reload());
+const history = [];
+let audioCtx, source, busy = false;
+let rec = null, hands = false, awakeUntil = 0, waitUntil = 0, wakeLock = null;
+
+function unlockAudio() {
+  audioCtx ||= new AudioContext();
+  audioCtx.resume();
+  try { source?.stop(); } catch {}
+  speechSynthesis?.cancel();
+}
+function add(text, me) {
+  const d = document.createElement("div");
+  d.className = me ? "m me" : "m";
+  d.textContent = text;
+  $("log").append(d);
+  d.scrollIntoView();
+  return d;
+}
+function openSettings() { $("gk").value = keys.gk; $("ck").value = keys.ck; $("dlg").showModal(); }
+$("gear").onclick = openSettings;
+$("save").onclick = () => {
+  for (const k in keys) { keys[k] = $(k).value.trim(); try { localStorage.setItem(k, keys[k]); } catch {} }
+  $("dlg").close();
+};
+
+async function think() {
+  const system = "You are Jarvis, a helpful female assistant. Reply in natural, short " + (bn ? "Bangla. " : "English. ") + "" +
+    "Current time: " + new Date().toLocaleString("en-GB") + ". " +
+    'Return JSON only: {"reply":"...","action":"none|youtube|maps|search|call","query":"..."}. ' +
+    "For call, query is a phone number the user gave. You cannot control the phone in any other way; say so honestly.";
+  let error;
+  for (const model of MODELS) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "x-goog-api-key": keys.gk},
+      body: JSON.stringify({
+        systemInstruction: {parts: [{text: system}]},
+        contents: history.slice(-11),
+        generationConfig: {responseMimeType: "application/json"}
+      })
+    });
+    if (r.ok) {
+      const data = await r.json();
+      const out = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+      try { return JSON.parse(out); } catch { return {reply: out || "No answer received."}; }
+    }
+    error = "Gemini " + r.status;
+  }
+  throw new Error(error);
+}
+
+async function speak(text) {
+  try {
+    if (!keys.ck) throw new Error("no key");
+    const r = await fetch("https://api.cartesia.ai/tts/bytes", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-API-Key": keys.ck, "Cartesia-Version": "2025-04-16"},
+      body: JSON.stringify({
+        model_id: "sonic-3", transcript: text, language: bn ? "bn" : "en",
+        voice: {mode: "id", id: bn ? VOICE : "f786b574-daa5-4673-aa0c-cbe3e8534c02"},
+        output_format: {container: "wav", encoding: "pcm_s16le", sample_rate: 24000}
+      })
+    });
+    if (!r.ok) throw new Error(r.status);
+    const buffer = await audioCtx.decodeAudioData(await r.arrayBuffer());
+    source = audioCtx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audioCtx.destination);
+    await new Promise(done => { source.onended = done; source.start(); });
+  } catch (e) {
+    $("status").textContent = "Cartesia failed (" + e.message + "). Using phone voice.";
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = (bn ? "bn-BD" : "en-US");
+    if (window.speechSynthesis) await new Promise(done => {
+      u.onend = u.onerror = done;
+      setTimeout(done, 3000 + text.length * 120);
+      speechSynthesis.speak(u);
+    });
+  }
+}
+
+function link(box, action, query) {
+  const q = encodeURIComponent(query || "");
+  const urls = {
+    youtube: "https://www.youtube.com/results?search_query=" + q,
+    maps: "https://www.google.com/maps/search/?api=1&query=" + q,
+    search: "https://www.google.com/search?q=" + q,
+    call: "tel:" + String(query || "").replace(/[^\d+]/g, "")
+  };
+  if (!urls[action] || !q) return;
+  const a = document.createElement("a");
+  a.href = urls[action];
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.textContent = {youtube: "Open YouTube", maps: "Open Maps", search: "Search", call: "Call"}[action];
+  box.append(a);
+  box.scrollIntoView(false);
+}
+
+async function ask(text) {
+  if (busy || !text) return;
+  if (!keys.gk) return openSettings();
+  busy = true;
+  add(text, true);
+  history.push({role: "user", parts: [{text}]});
+  $("status").textContent = "Processing…";
+  try {
+    const out = await think();
+    history.push({role: "model", parts: [{text: out.reply}]});
+    link(add(out.reply), out.action, out.query);
+    $("status").textContent = "";
+    await speak(out.reply);
+  } catch (e) {
+    history.pop();
+    $("status").textContent = "Error: " + e.message + ". Check your key and internet.";
+  }
+  busy = false;
+}
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  unlockAudio();
+  ask($("text").value.trim());
+  $("text").value = "";
+};
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const WAKE = /(জার্ভিস|জারভিস|জার্বিস|জার্ভিছ|jarvis|jervis)/i;
+
+async function heard(text) {
+  if (!hands) return ask(text);
+  if (WAKE.test(text)) {
+    const command = text.replace(WAKE, "").replace(/^[\s,.!?।]+/, "").trim();
+    if (command) { awakeUntil = 0; return ask(command); }
+    busy = true;
+    await speak(bn ? "জি, বলুন" : "Yes, I am listening.");
+    awakeUntil = Date.now() + 10000;
+    busy = false;
+  } else if (Date.now() < awakeUntil) {
+    awakeUntil = 0;
+    return ask(text);
+  }
+}
+
+function listen() {
+  if (!SR) return void ($("status").textContent = "Open this in Chrome");
+  const r = rec = new SR();
+  r.lang = (bn ? "bn-BD" : "en-US");
+  r.onstart = () => {
+    $("mic").classList.add("on");
+    $("status").textContent = hands ? "Say “Jarvis”" : "Listening…";
+  };
+  r.onresult = e => heard(e.results[0][0].transcript);
+  r.onerror = e => {
+    if (e.error === "no-speech" || e.error === "aborted") return;
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") setHands(false);
+    waitUntil = Date.now() + 5000;
+    $("status").textContent = "Mic error: " + e.error;
+  };
+  r.onend = () => { if (rec === r) { rec = null; $("mic").classList.remove("on"); } };
+  try { r.start(); } catch { rec = null; }
+}
+
+async function keepAwake() {
+  try { wakeLock = await navigator.wakeLock?.request("screen"); } catch {}
+}
+
+function setHands(on) {
+  hands = on;
+  awakeUntil = 0;
+  $("hf").setAttribute("aria-pressed", on);
+  $("hf").textContent = on ? "Hands-free: ON" : "Hands-free: OFF";
+  if (on) keepAwake();
+  else { rec?.abort(); wakeLock?.release(); $("status").textContent = "System ready. Tap the core to speak."; }
+}
+
+$("hf").onclick = () => {
+  if (!keys.gk) return openSettings();
+  if (!SR) return listen();
+  unlockAudio();
+  setHands(!hands);
+};
+
+$("mic").onclick = () => {
+  unlockAudio();
+  if (hands) { awakeUntil = Date.now() + 10000; if (rec) return; }
+  rec?.abort();
+  listen();
+};
+
+const showLang = () => $("lang").textContent = bn ? "BN" : "EN";
+showLang();
+$("lang").onclick = () => {
+  bn = !bn;
+  try { localStorage.setItem("lang", bn ? "bn" : "en"); } catch {}
+  rec?.abort();
+  showLang();
+};
+
+// restart listening whenever Jarvis is idle
+setInterval(() => {
+  if (hands && !rec && !busy && !document.hidden && !$("dlg").open && Date.now() > waitUntil) listen();
+}, 700);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) rec?.abort();
+  else if (hands) keepAwake();
+});
+
+// HUD, core states and quick commands
+function setState(v) { document.body.dataset.state = v; $("state").textContent = v.toUpperCase(); }
+const baseThink = think, baseSpeak = speak;
+think = () => { setState("thinking"); return baseThink().catch(e => { setState("idle"); throw e; }); };
+speak = async text => {
+  setState("speaking");
+  try { await baseSpeak(text); } finally { setState("idle"); }
+};
+for (let i = 0; i < 21; i++) {
+  const bar = document.createElement("span");
+  bar.style.animationDelay = -(i * 137 % 700) + "ms";
+  $("wave").append(bar);
+}
+function tick() {
+  $("clock").textContent = new Date().toLocaleTimeString("en-GB", {hour: "2-digit", minute: "2-digit"});
+  $("net").textContent = navigator.onLine ? "ONLINE" : "OFFLINE";
+  const s = document.body.dataset.state;
+  if (s !== "thinking" && s !== "speaking") setState($("mic").classList.contains("on") ? "listening" : "idle");
+}
+tick();
+setInterval(tick, 300);
+navigator.getBattery?.().then(b => {
+  const show = () => $("batt").textContent = Math.round(b.level * 100) + "%";
+  show();
+  b.onlevelchange = show;
+});
+document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => { unlockAudio(); ask(b.dataset.cmd); });
+$("clear").onclick = () => { if (busy) return; history.length = 0; $("log").textContent = ""; };
+add("All systems online. How can I help?");
+</script>
+</body>
+</html>
